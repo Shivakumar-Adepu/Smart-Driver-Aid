@@ -3,7 +3,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Play, Square, Shield } from "lucide-react";
+import { Play, Square, Shield, Volume2 } from "lucide-react";
 import FatigueGauge from "@/components/FatigueGauge";
 import WebcamFeed from "@/components/WebcamFeed";
 import SensorPanel from "@/components/SensorPanel";
@@ -15,7 +15,7 @@ import SessionInfo from "@/components/SessionInfo";
 import SessionHistory from "@/components/SessionHistory";
 import AlertOverlay from "@/components/AlertOverlay";
 import ThemeToggle from "@/components/ThemeToggle";
-import { playAlertSound, checkEyeClosedAlert, resetEyeClosedTracker, initAudio } from "@/lib/alertSound";
+import { playAlertSound, checkEyeClosedAlert, resetEyeClosedTracker, initAudio, testSound } from "@/lib/alertSound";
 import {
   generateSensorData,
   calculateFatigueRisk,
@@ -236,6 +236,16 @@ export default function Dashboard() {
                 MONITORING
               </Badge>
             )}
+
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={testSound}
+              data-testid="button-test-sound"
+            >
+              <Volume2 className="w-4 h-4 mr-1" />
+              Test Sound
+            </Button>
 
             {!isMonitoring ? (
               <Button
