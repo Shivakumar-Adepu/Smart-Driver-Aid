@@ -3,7 +3,8 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Camera, CameraOff, Eye, EyeOff, Loader2, AlertTriangle } from "lucide-react";
-import { loadFaceDetectionModel, detectEyes, isModelReady, getLoadError } from "@/lib/eyeDetection";
+import { loadFaceDetectionModel, detectEyes, isModelReady, getLoadError, resetCalibration } from "@/lib/eyeDetection";
+import { checkEyeClosedAlert, resetEyeClosedTracker } from "@/lib/alertSound";
 
 interface WebcamFeedProps {
   onEyeOpenness: (value: number) => void;
@@ -40,6 +41,7 @@ export default function WebcamFeed({ onEyeOpenness, isMonitoring }: WebcamFeedPr
         await videoRef.current.play();
       }
       setCameraActive(true);
+      resetCalibration();
 
       setModelLoading(true);
       const loaded = await loadFaceDetectionModel();
@@ -70,6 +72,7 @@ export default function WebcamFeed({ onEyeOpenness, isMonitoring }: WebcamFeedPr
     setCameraActive(false);
     setFaceDetected(false);
     setEyesClosed(false);
+    resetEyeClosedTracker();
   }, []);
 
   useEffect(() => {
@@ -94,7 +97,9 @@ export default function WebcamFeed({ onEyeOpenness, isMonitoring }: WebcamFeedPr
 
         if (result.faceDetected && result.eyeOpenness >= 0) {
           onEyeOpenness(result.eyeOpenness);
-          setEyesClosed(result.eyeOpenness < 0.3);
+          const closed = result.eyeOpenness < 0.3;
+          setEyesClosed(closed);
+          checkEyeClosedAlert(result.eyeOpenness);
         }
       }
       animFrameRef.current = requestAnimationFrame(detect);

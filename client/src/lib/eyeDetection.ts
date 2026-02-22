@@ -26,40 +26,41 @@ export async function loadFaceDetectionModel(): Promise<boolean> {
   try {
     console.log("[EyeDetection] Loading TensorFlow.js...");
     const tf = await import("@tensorflow/tfjs");
-    await tf.setBackend("webgl");
-    await tf.ready();
-    console.log("[EyeDetection] TF.js ready, backend:", tf.getBackend());
 
-    console.log("[EyeDetection] Loading face landmarks model...");
+    const backends = ["webgl", "cpu"];
+    let backendReady = false;
+    for (const backend of backends) {
+      try {
+        await tf.setBackend(backend);
+        await tf.ready();
+        console.log("[EyeDetection] TF.js backend ready:", tf.getBackend());
+        backendReady = true;
+        break;
+      } catch (e) {
+        console.warn(`[EyeDetection] Backend ${backend} failed, trying next...`);
+      }
+    }
+
+    if (!backendReady) {
+      throw new Error("No TF.js backend available");
+    }
+
+    console.log("[EyeDetection] Loading MediaPipe FaceMesh model...");
     const faceLandmarksDetection = await import("@tensorflow-models/face-landmarks-detection");
 
-    detector = await faceLandmarksDetection.createDetector(
-      faceLandmarksDetection.SupportedModels.MediaPipeFaceMesh,
-      {
-        runtime: "tfjs",
-        refineLandmarks: true,
-        maxFaces: 1,
-      }
-    );
-
-    console.log("[EyeDetection] Model loaded successfully!");
-    isModelLoaded = true;
-    isLoading = false;
-    return true;
-  } catch (error: any) {
-    const msg = error?.message || String(error);
-    console.error("[EyeDetection] Model load FAILED:", msg);
-    loadError = msg;
-    isLoading = false;
-
     try {
-      console.log("[EyeDetection] Retrying with CPU backend...");
-      const tf = await import("@tensorflow/tfjs");
-      await tf.setBackend("cpu");
-      await tf.ready();
-      console.log("[EyeDetection] TF.js CPU ready");
-
-      const faceLandmarksDetection = await import("@tensorflow-models/face-landmarks-detection");
+      detector = await faceLandmarksDetection.createDetector(
+        faceLandmarksDetection.SupportedModels.MediaPipeFaceMesh,
+        {
+          runtime: "mediapipe" as any,
+          solutionPath: "https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh",
+          refineLandmarks: true,
+          maxFaces: 1,
+        } as any
+      );
+      console.log("[EyeDetection] MediaPipe runtime loaded!");
+    } catch (mpError) {
+      console.warn("[EyeDetection] MediaPipe runtime failed, trying TFJS runtime:", mpError);
       detector = await faceLandmarksDetection.createDetector(
         faceLandmarksDetection.SupportedModels.MediaPipeFaceMesh,
         {
@@ -68,41 +69,49 @@ export async function loadFaceDetectionModel(): Promise<boolean> {
           maxFaces: 1,
         }
       );
-
-      console.log("[EyeDetection] Model loaded on CPU backend!");
-      isModelLoaded = true;
-      loadError = null;
-      return true;
-    } catch (retryError: any) {
-      console.error("[EyeDetection] CPU fallback also failed:", retryError?.message);
-      loadError = `Model failed to load: ${msg}. Retry failed: ${retryError?.message}`;
-      return false;
+      console.log("[EyeDetection] TFJS runtime loaded as fallback!");
     }
+
+    isModelLoaded = true;
+    isLoading = false;
+    return true;
+  } catch (error: any) {
+    const msg = error?.message || String(error);
+    console.error("[EyeDetection] Model load FAILED:", msg);
+    loadError = msg;
+    isLoading = false;
+    return false;
   }
 }
 
-function calculateEyeAspectRatio(
-  topPoints: number[][],
-  bottomPoints: number[][],
-  leftPoint: number[],
-  rightPoint: number[]
-): number {
-  const verticalDist1 = Math.sqrt(
-    Math.pow(topPoints[0][0] - bottomPoints[0][0], 2) +
-    Math.pow(topPoints[0][1] - bottomPoints[0][1], 2)
-  );
-  const verticalDist2 = Math.sqrt(
-    Math.pow(topPoints[1][0] - bottomPoints[1][0], 2) +
-    Math.pow(topPoints[1][1] - bottomPoints[1][1], 2)
-  );
-  const horizontalDist = Math.sqrt(
-    Math.pow(leftPoint[0] - rightPoint[0], 2) +
-    Math.pow(leftPoint[1] - rightPoint[1], 2)
-  );
-
-  if (horizontalDist === 0) return 0;
-  return (verticalDist1 + verticalDist2) / (2 * horizontalDist);
+function distance(p1: number[], p2: number[]): number {
+  return Math.sqrt(Math.pow(p1[0] - p2[0], 2) + Math.pow(p1[1] - p2[1], 2));
 }
+
+function calculateEAR(keypoints: any[], indices: { top: number[]; bottom: number[]; left: number; right: number }): number {
+  const top1 = [keypoints[indices.top[0]].x, keypoints[indices.top[0]].y];
+  const top2 = [keypoints[indices.top[1]].x, keypoints[indices.top[1]].y];
+  const bottom1 = [keypoints[indices.bottom[0]].x, keypoints[indices.bottom[0]].y];
+  const bottom2 = [keypoints[indices.bottom[1]].x, keypoints[indices.bottom[1]].y];
+  const leftCorner = [keypoints[indices.left].x, keypoints[indices.left].y];
+  const rightCorner = [keypoints[indices.right].x, keypoints[indices.right].y];
+
+  const v1 = distance(top1, bottom1);
+  const v2 = distance(top2, bottom2);
+  const h = distance(leftCorner, rightCorner);
+
+  if (h === 0) return 0;
+  return (v1 + v2) / (2 * h);
+}
+
+const LEFT_EYE = { top: [159, 160], bottom: [145, 144], left: 33, right: 133 };
+const RIGHT_EYE = { top: [386, 387], bottom: [374, 373], left: 362, right: 263 };
+
+let earHistory: number[] = [];
+let calibratedOpenEAR = 0.28;
+let calibrationDone = false;
+let calibrationFrames = 0;
+const CALIBRATION_COUNT = 15;
 
 export async function detectEyes(video: HTMLVideoElement): Promise<EyeDetectionResult> {
   if (!detector || !isModelLoaded) {
@@ -110,55 +119,72 @@ export async function detectEyes(video: HTMLVideoElement): Promise<EyeDetectionR
   }
 
   try {
-    if (video.readyState < 2) {
+    if (video.readyState < 2 || video.videoWidth === 0) {
       return { eyeOpenness: -1, faceDetected: false, leftEyeOpen: 0, rightEyeOpen: 0, debug: "video not ready" };
     }
 
-    const faces = await detector.estimateFaces(video);
+    const faces = await detector.estimateFaces(video, { flipHorizontal: false });
 
     if (!faces || faces.length === 0) {
-      return { eyeOpenness: -1, faceDetected: false, leftEyeOpen: 0, rightEyeOpen: 0, debug: "no face found" };
+      return { eyeOpenness: -1, faceDetected: false, leftEyeOpen: 0, rightEyeOpen: 0, debug: "no face" };
     }
 
     const face = faces[0];
     const keypoints = face.keypoints;
 
     if (!keypoints || keypoints.length < 468) {
-      return { eyeOpenness: -1, faceDetected: false, leftEyeOpen: 0, rightEyeOpen: 0, debug: `only ${keypoints?.length || 0} keypoints` };
+      return { eyeOpenness: -1, faceDetected: false, leftEyeOpen: 0, rightEyeOpen: 0, debug: `${keypoints?.length || 0} pts` };
     }
 
-    const leftEyeTop = [[keypoints[159].x, keypoints[159].y], [keypoints[160].x, keypoints[160].y]];
-    const leftEyeBottom = [[keypoints[145].x, keypoints[145].y], [keypoints[144].x, keypoints[144].y]];
-    const leftEyeLeft = [keypoints[33].x, keypoints[33].y];
-    const leftEyeRight = [keypoints[133].x, keypoints[133].y];
+    const leftEAR = calculateEAR(keypoints, LEFT_EYE);
+    const rightEAR = calculateEAR(keypoints, RIGHT_EYE);
+    const avgEAR = (leftEAR + rightEAR) / 2;
 
-    const rightEyeTop = [[keypoints[386].x, keypoints[386].y], [keypoints[387].x, keypoints[387].y]];
-    const rightEyeBottom = [[keypoints[374].x, keypoints[374].y], [keypoints[373].x, keypoints[373].y]];
-    const rightEyeLeft = [keypoints[362].x, keypoints[362].y];
-    const rightEyeRight = [keypoints[263].x, keypoints[263].y];
+    if (!calibrationDone) {
+      earHistory.push(avgEAR);
+      calibrationFrames++;
+      if (calibrationFrames >= CALIBRATION_COUNT) {
+        earHistory.sort((a, b) => a - b);
+        const top = earHistory.slice(Math.floor(earHistory.length * 0.5));
+        calibratedOpenEAR = top.reduce((a, b) => a + b, 0) / top.length;
+        calibrationDone = true;
+        console.log("[EyeDetection] Calibrated open EAR:", calibratedOpenEAR.toFixed(4));
+      }
+      const openness = Math.min(1, Math.max(0, avgEAR / 0.28));
+      return {
+        eyeOpenness: openness,
+        faceDetected: true,
+        leftEyeOpen: openness,
+        rightEyeOpen: openness,
+        debug: `calibrating ${calibrationFrames}/${CALIBRATION_COUNT}...`,
+      };
+    }
 
-    const leftEAR = calculateEyeAspectRatio(leftEyeTop, leftEyeBottom, leftEyeLeft, leftEyeRight);
-    const rightEAR = calculateEyeAspectRatio(rightEyeTop, rightEyeBottom, rightEyeLeft, rightEyeRight);
+    const closedEAR = calibratedOpenEAR * 0.55;
+    const range = calibratedOpenEAR - closedEAR;
 
-    const OPEN_EAR = 0.28;
-    const CLOSED_EAR = 0.18;
-    const range = OPEN_EAR - CLOSED_EAR;
-
-    const leftEyeOpen = Math.min(1, Math.max(0, (leftEAR - CLOSED_EAR) / range));
-    const rightEyeOpen = Math.min(1, Math.max(0, (rightEAR - CLOSED_EAR) / range));
-    const avgOpenness = (leftEyeOpen + rightEyeOpen) / 2;
+    const leftOpen = Math.min(1, Math.max(0, (leftEAR - closedEAR) / range));
+    const rightOpen = Math.min(1, Math.max(0, (rightEAR - closedEAR) / range));
+    const avgOpen = (leftOpen + rightOpen) / 2;
 
     return {
-      eyeOpenness: avgOpenness,
+      eyeOpenness: avgOpen,
       faceDetected: true,
-      leftEyeOpen,
-      rightEyeOpen,
-      debug: `EAR L:${leftEAR.toFixed(3)} R:${rightEAR.toFixed(3)} → open:${(avgOpenness*100).toFixed(0)}%`,
+      leftEyeOpen: leftOpen,
+      rightEyeOpen: rightOpen,
+      debug: `EAR:${avgEAR.toFixed(3)} cal:${calibratedOpenEAR.toFixed(3)} → ${(avgOpen * 100).toFixed(0)}%`,
     };
   } catch (err: any) {
-    console.error("[EyeDetection] Detection error:", err?.message);
-    return { eyeOpenness: -1, faceDetected: false, leftEyeOpen: 0, rightEyeOpen: 0, debug: `error: ${err?.message}` };
+    console.error("[EyeDetection] Error:", err?.message);
+    return { eyeOpenness: -1, faceDetected: false, leftEyeOpen: 0, rightEyeOpen: 0, debug: `err: ${err?.message}` };
   }
+}
+
+export function resetCalibration() {
+  earHistory = [];
+  calibrationDone = false;
+  calibrationFrames = 0;
+  calibratedOpenEAR = 0.28;
 }
 
 export function isModelReady(): boolean {
