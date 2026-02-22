@@ -1,6 +1,6 @@
 import { Card } from "@/components/ui/card";
 import type { SensorData } from "@shared/schema";
-import { Eye, Sun, Wind, Navigation, Gauge, Radio, Activity } from "lucide-react";
+import { Eye, Sun, Wind, Radio, Activity } from "lucide-react";
 
 interface SensorPanelProps {
   data: SensorData;
@@ -83,16 +83,10 @@ export default function SensorPanel({ data, isMonitoring }: SensorPanelProps) {
     return "danger";
   }
 
-  function getSteeringStatus(val: number): "normal" | "warning" | "danger" {
-    if (val < 20) return "normal";
-    if (val < 40) return "warning";
-    return "danger";
-  }
-
   if (!isMonitoring) {
     return (
-      <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
-        {Array.from({ length: 6 }).map((_, i) => (
+      <div className="grid grid-cols-2 gap-3">
+        {Array.from({ length: 4 }).map((_, i) => (
           <Card key={i} className="p-3 bg-card border-card-border">
             <div className="flex items-center gap-2 mb-2">
               <div className="w-7 h-7 rounded-md bg-muted animate-pulse" />
@@ -107,7 +101,7 @@ export default function SensorPanel({ data, isMonitoring }: SensorPanelProps) {
   }
 
   return (
-    <div className="grid grid-cols-2 lg:grid-cols-3 gap-3" data-testid="sensor-panel">
+    <div className="grid grid-cols-2 gap-3" data-testid="sensor-panel">
       <SensorCard
         icon={Eye}
         label="Eye Openness"
@@ -146,21 +140,12 @@ export default function SensorPanel({ data, isMonitoring }: SensorPanelProps) {
       />
       <SensorCard
         icon={Wind}
-        label="CO₂ Level"
+        label="CO\u2082 Level"
         value={data.co2Level.toString()}
         unit="ppm"
         status={getCO2Status(data.co2Level)}
         barValue={(data.co2Level / 3000) * 100}
         testId="sensor-co2"
-      />
-      <SensorCard
-        icon={Gauge}
-        label="Steering Variance"
-        value={data.steeringVariance.toFixed(1)}
-        unit="deg"
-        status={getSteeringStatus(data.steeringVariance)}
-        barValue={(data.steeringVariance / 60) * 100}
-        testId="sensor-steering"
       />
     </div>
   );

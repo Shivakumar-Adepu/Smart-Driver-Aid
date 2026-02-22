@@ -3,19 +3,19 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Play, Square, Shield, Car } from "lucide-react";
+import { Play, Square, Shield } from "lucide-react";
 import FatigueGauge from "@/components/FatigueGauge";
 import WebcamFeed from "@/components/WebcamFeed";
 import SensorPanel from "@/components/SensorPanel";
 import SensorFusionChart from "@/components/SensorFusionChart";
 import AlertPanel, { type AlertItem } from "@/components/AlertPanel";
-import GPSTracker from "@/components/GPSTracker";
 import FatigueTimeline from "@/components/FatigueTimeline";
 import DrowsinessControls from "@/components/DrowsinessControls";
 import SessionInfo from "@/components/SessionInfo";
 import SessionHistory from "@/components/SessionHistory";
 import AlertOverlay from "@/components/AlertOverlay";
 import ThemeToggle from "@/components/ThemeToggle";
+import { playAlertSound, checkEyeClosedAlert, resetEyeClosedTracker } from "@/lib/alertSound";
 import {
   generateSensorData,
   calculateFatigueRisk,
@@ -32,8 +32,7 @@ export default function Dashboard() {
   const [isMonitoring, setIsMonitoring] = useState(false);
   const [sensorData, setSensorData] = useState<SensorData>({
     eyeOpenness: 1, blinkRate: 15, irReflectance: 0.85,
-    ambientLight: 70, co2Level: 450, steeringVariance: 8,
-    speed: 80, latitude: 40.7128, longitude: -74.006,
+    ambientLight: 70, co2Level: 450,
   });
   const [fatigueAnalysis, setFatigueAnalysis] = useState<FatigueAnalysis>({
     score: 0, level: "safe", label: "Alert & Safe", color: "#10b981", contributions: [],
@@ -95,6 +94,7 @@ export default function Dashboard() {
 
   const startMonitoring = useCallback(() => {
     resetSimulation();
+    resetEyeClosedTracker();
     setIsMonitoring(true);
     setStartTime(new Date());
     setAlerts([]);
@@ -140,6 +140,11 @@ export default function Dashboard() {
       setSensorData(data);
       setFatigueAnalysis(analysis);
 
+      const eyeClosedAlert = checkEyeClosedAlert(data.eyeOpenness);
+      if (eyeClosedAlert) {
+        playAlertSound("critical");
+      }
+
       if (tickCountRef.current % 3 === 0) {
         setFatigueHistory((prev) => {
           const next = [...prev, analysis.score];
@@ -157,21 +162,24 @@ export default function Dashboard() {
           alertData = {
             type: "Critical Fatigue",
             severity: "critical",
-            message: "Extremely high fatigue detected! Please pull over immediately and take a rest.",
+            message: "Extremely high fatigue detected! Eyes appear closed. Please wake up and pull over immediately!",
           };
           setOverlayAlert({ visible: true, message: alertData.message, score: analysis.score });
+          playAlertSound("critical");
         } else if (analysis.score >= 55) {
           alertData = {
             type: "High Fatigue Warning",
             severity: "warning",
-            message: "Significant fatigue detected. Consider stopping at the next rest area.",
+            message: "Significant drowsiness detected. Your eyes are closing frequently. Consider taking a break.",
           };
+          playAlertSound("warning");
         } else if (analysis.score >= 40) {
           alertData = {
             type: "Fatigue Advisory",
             severity: "info",
             message: "Mild fatigue indicators detected. Stay alert and consider opening a window.",
           };
+          playAlertSound("info");
         }
 
         if (data.co2Level > 2000 && analysis.score >= 30) {
@@ -180,6 +188,7 @@ export default function Dashboard() {
             severity: "warning",
             message: `CO\u2082 levels are high (${data.co2Level} ppm). Open windows to improve ventilation.`,
           };
+          playAlertSound("warning");
         }
 
         if (alertData) {
@@ -264,14 +273,13 @@ export default function Dashboard() {
         />
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 mt-4">
-          <div className="lg:col-span-4 space-y-4">
+          <div className="lg:col-span-5 space-y-4">
             <WebcamFeed onEyeOpenness={handleEyeOpenness} isMonitoring={isMonitoring} />
             <DrowsinessControls
               drowsinessLevel={drowsiness}
               onDrowsinessChange={setDrowsiness}
               isMonitoring={isMonitoring}
             />
-            <GPSTracker data={sensorData} isMonitoring={isMonitoring} />
           </div>
 
           <div className="lg:col-span-4 space-y-4">
@@ -282,7 +290,7 @@ export default function Dashboard() {
             <FatigueTimeline history={fatigueHistory} maxPoints={MAX_HISTORY_POINTS} />
           </div>
 
-          <div className="lg:col-span-4 space-y-4">
+          <div className="lg:col-span-3 space-y-4">
             <SensorPanel data={sensorData} isMonitoring={isMonitoring} />
             <AlertPanel alerts={alerts} />
             <SessionHistory

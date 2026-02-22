@@ -2,9 +2,6 @@ import type { SensorData } from "@shared/schema";
 
 let simulationTime = 0;
 let drowsinessLevel = 0;
-let baseLatitude = 40.7128;
-let baseLongitude = -74.006;
-let heading = 0;
 
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
@@ -29,9 +26,6 @@ export function getDrowsinessLevel(): number {
 export function resetSimulation() {
   simulationTime = 0;
   drowsinessLevel = 0;
-  baseLatitude = 40.7128;
-  baseLongitude = -74.006;
-  heading = 0;
 }
 
 export function generateSensorData(eyeOpennessFromCamera?: number): SensorData {
@@ -65,31 +59,12 @@ export function generateSensorData(eyeOpennessFromCamera?: number): SensorData {
     300, 5000
   );
 
-  const steeringVariance = clamp(
-    lerp(5, 65, combinedDrowsiness) + noise(simulationTime * 2) * 10,
-    0, 100
-  );
-
-  const speed = clamp(
-    lerp(80, 50, combinedDrowsiness * 0.5) + noise(simulationTime * 0.7) * 15,
-    0, 200
-  );
-
-  heading += (noise(simulationTime * 0.3) - 0.3) * 0.002;
-  const speedMs = speed / 3600;
-  baseLatitude += Math.cos(heading) * speedMs * 0.00001;
-  baseLongitude += Math.sin(heading) * speedMs * 0.00001;
-
   return {
     eyeOpenness,
     blinkRate: Math.round(blinkRate),
     irReflectance: Math.round(irReflectance * 100) / 100,
     ambientLight: Math.round(ambientLight),
     co2Level: Math.round(co2Level),
-    steeringVariance: Math.round(steeringVariance * 10) / 10,
-    speed: Math.round(speed * 10) / 10,
-    latitude: Math.round(baseLatitude * 10000) / 10000,
-    longitude: Math.round(baseLongitude * 10000) / 10000,
   };
 }
 
@@ -113,15 +88,13 @@ export function calculateFatigueRisk(data: SensorData): FatigueAnalysis {
   const irScore = clamp((1 - data.irReflectance) * 0.9, 0, 1);
   const lightScore = clamp((80 - data.ambientLight) / 60, 0, 1);
   const co2Score = clamp((data.co2Level - 600) / 2000, 0, 1);
-  const steeringScore = clamp(data.steeringVariance / 60, 0, 1);
 
   const weights = {
-    eye: 0.30,
-    blink: 0.15,
-    ir: 0.12,
+    eye: 0.40,
+    blink: 0.20,
+    ir: 0.15,
     light: 0.10,
     co2: 0.15,
-    steering: 0.18,
   };
 
   const weightedScore =
@@ -129,8 +102,7 @@ export function calculateFatigueRisk(data: SensorData): FatigueAnalysis {
     blinkScore * weights.blink +
     irScore * weights.ir +
     lightScore * weights.light +
-    co2Score * weights.co2 +
-    steeringScore * weights.steering;
+    co2Score * weights.co2;
 
   const finalScore = clamp(weightedScore * 100, 0, 100);
 
@@ -155,8 +127,7 @@ export function calculateFatigueRisk(data: SensorData): FatigueAnalysis {
     { name: "Blink Rate", value: blinkScore, weight: weights.blink, weighted: blinkScore * weights.blink, status: getStatus(blinkScore) },
     { name: "IR Sensor", value: irScore, weight: weights.ir, weighted: irScore * weights.ir, status: getStatus(irScore) },
     { name: "Ambient Light", value: lightScore, weight: weights.light, weighted: lightScore * weights.light, status: getStatus(lightScore) },
-    { name: "CO₂ Level", value: co2Score, weight: weights.co2, weighted: co2Score * weights.co2, status: getStatus(co2Score) },
-    { name: "Steering", value: steeringScore, weight: weights.steering, weighted: steeringScore * weights.steering, status: getStatus(steeringScore) },
+    { name: "CO\u2082 Level", value: co2Score, weight: weights.co2, weighted: co2Score * weights.co2, status: getStatus(co2Score) },
   ] as FatigueAnalysis["contributions"];
 
   return { score: Math.round(finalScore * 10) / 10, level, label, color, contributions };

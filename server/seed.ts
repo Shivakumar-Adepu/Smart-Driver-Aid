@@ -1,6 +1,5 @@
 import { db } from "./db";
 import { drivingSessions, alertLogs } from "@shared/schema";
-import { sql } from "drizzle-orm";
 
 export async function seedDatabase() {
   const existingSessions = await db.select().from(drivingSessions).limit(1);
@@ -15,7 +14,6 @@ export async function seedDatabase() {
       avgFatigueScore: 18.5,
       maxFatigueScore: 34.2,
       totalAlerts: 1,
-      distanceKm: 85.3,
       isActive: false,
     },
     {
@@ -24,7 +22,6 @@ export async function seedDatabase() {
       avgFatigueScore: 42.1,
       maxFatigueScore: 71.8,
       totalAlerts: 4,
-      distanceKm: 142.7,
       isActive: false,
     },
     {
@@ -33,7 +30,6 @@ export async function seedDatabase() {
       avgFatigueScore: 12.3,
       maxFatigueScore: 22.5,
       totalAlerts: 0,
-      distanceKm: 55.1,
       isActive: false,
     },
   ];
@@ -46,23 +42,23 @@ export async function seedDatabase() {
       severity: "info",
       message: "Mild fatigue indicators detected. Stay alert and consider opening a window.",
       fatigueScore: 34.2,
-      sensorData: { eyeOpenness: 0.65, blinkRate: 22, co2Level: 850, steeringVariance: 18 },
+      sensorData: { eyeOpenness: 0.65, blinkRate: 22, co2Level: 850 },
       sessionId: insertedSessions[0].id,
     },
     {
       type: "High Fatigue Warning",
       severity: "warning",
-      message: "Significant fatigue detected. Consider stopping at the next rest area.",
+      message: "Significant drowsiness detected. Your eyes are closing frequently.",
       fatigueScore: 58.3,
-      sensorData: { eyeOpenness: 0.42, blinkRate: 28, co2Level: 1200, steeringVariance: 35 },
+      sensorData: { eyeOpenness: 0.42, blinkRate: 28, co2Level: 1200 },
       sessionId: insertedSessions[1].id,
     },
     {
       type: "Critical Fatigue",
       severity: "critical",
-      message: "Extremely high fatigue detected! Please pull over immediately and take a rest.",
+      message: "Eyes appear closed! Please wake up and pull over immediately!",
       fatigueScore: 71.8,
-      sensorData: { eyeOpenness: 0.25, blinkRate: 35, co2Level: 1800, steeringVariance: 48 },
+      sensorData: { eyeOpenness: 0.25, blinkRate: 35, co2Level: 1800 },
       sessionId: insertedSessions[1].id,
     },
     {
@@ -70,15 +66,15 @@ export async function seedDatabase() {
       severity: "warning",
       message: "CO\u2082 levels are high (2150 ppm). Open windows to improve ventilation.",
       fatigueScore: 45.2,
-      sensorData: { eyeOpenness: 0.55, blinkRate: 24, co2Level: 2150, steeringVariance: 22 },
+      sensorData: { eyeOpenness: 0.55, blinkRate: 24, co2Level: 2150 },
       sessionId: insertedSessions[1].id,
     },
     {
       type: "High Fatigue Warning",
       severity: "warning",
-      message: "Significant fatigue detected. Consider stopping at the next rest area.",
+      message: "Significant drowsiness detected. Your eyes are closing frequently.",
       fatigueScore: 62.1,
-      sensorData: { eyeOpenness: 0.38, blinkRate: 30, co2Level: 1400, steeringVariance: 40 },
+      sensorData: { eyeOpenness: 0.38, blinkRate: 30, co2Level: 1400 },
       sessionId: insertedSessions[1].id,
     },
   ];
