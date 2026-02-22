@@ -1,89 +1,166 @@
-let audioContext: AudioContext | null = null;
+function generateAlarmWav(): string {
+  const sampleRate = 44100;
+  const duration = 3;
+  const numSamples = sampleRate * duration;
+  const buffer = new ArrayBuffer(44 + numSamples * 2);
+  const view = new DataView(buffer);
 
-function ensureAudioContext(): AudioContext {
-  if (!audioContext || audioContext.state === "closed") {
-    audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
+  function writeString(offset: number, str: string) {
+    for (let i = 0; i < str.length; i++) {
+      view.setUint8(offset + i, str.charCodeAt(i));
+    }
   }
-  if (audioContext.state === "suspended") {
-    audioContext.resume().catch(() => {});
+
+  writeString(0, "RIFF");
+  view.setUint32(4, 36 + numSamples * 2, true);
+  writeString(8, "WAVE");
+  writeString(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeString(36, "data");
+  view.setUint32(40, numSamples * 2, true);
+
+  for (let i = 0; i < numSamples; i++) {
+    const t = i / sampleRate;
+    const beepCycle = t % 0.6;
+    const isOn = beepCycle < 0.3;
+
+    let sample = 0;
+    if (isOn) {
+      const freq = (Math.floor(t / 0.3) % 2 === 0) ? 880 : 700;
+      const envelope = Math.min(1, beepCycle * 20) * Math.min(1, (0.3 - beepCycle) * 20);
+      sample = Math.sin(2 * Math.PI * freq * t) * 0.9 * envelope;
+      sample += Math.sin(2 * Math.PI * freq * 2 * t) * 0.3 * envelope;
+    }
+
+    const intSample = Math.max(-32768, Math.min(32767, Math.round(sample * 32767)));
+    view.setInt16(44 + i * 2, intSample, true);
   }
-  return audioContext;
+
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return "data:audio/wav;base64," + btoa(binary);
+}
+
+let alarmAudio: HTMLAudioElement | null = null;
+let alarmDataUrl: string | null = null;
+
+function getAlarmAudio(): HTMLAudioElement {
+  if (!alarmDataUrl) {
+    alarmDataUrl = generateAlarmWav();
+  }
+  if (!alarmAudio) {
+    alarmAudio = new Audio(alarmDataUrl);
+    alarmAudio.loop = true;
+    alarmAudio.volume = 1.0;
+  }
+  return alarmAudio;
 }
 
 export function initAudio() {
-  const ctx = ensureAudioContext();
-  ctx.resume().then(() => {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    gain.gain.setValueAtTime(0, ctx.currentTime);
-    osc.start(ctx.currentTime);
-    osc.stop(ctx.currentTime + 0.01);
-    console.log("[Audio] Initialized, state:", ctx.state);
-  }).catch(e => console.error("[Audio] Init failed:", e));
-}
-
-function speakAlert(message: string) {
-  try {
-    if ("speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(message);
-      utterance.rate = 1.1;
-      utterance.pitch = 1.2;
-      utterance.volume = 1.0;
-      utterance.lang = "en-US";
-      window.speechSynthesis.speak(utterance);
-    }
-  } catch {}
-}
-
-function playBeeps(frequency: number, count: number, interval: number, volume: number, type: OscillatorType = "square") {
-  const ctx = ensureAudioContext();
-  const now = ctx.currentTime;
-
-  for (let i = 0; i < count; i++) {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.type = type;
-    osc.frequency.setValueAtTime(frequency, now + i * interval);
-    gain.gain.setValueAtTime(volume, now + i * interval);
-    gain.gain.linearRampToValueAtTime(0, now + i * interval + interval * 0.9);
-    osc.start(now + i * interval);
-    osc.stop(now + i * interval + interval);
-  }
-}
-
-export function playAlertSound(severity: "info" | "warning" | "critical") {
-  try {
-    if (severity === "critical") {
-      playBeeps(880, 3, 0.2, 0.5, "square");
-      playBeeps(660, 3, 0.2, 0.5, "square");
-      setTimeout(() => speakAlert("Wake up! Open your eyes!"), 600);
-    } else if (severity === "warning") {
-      playBeeps(660, 3, 0.3, 0.35, "triangle");
-      setTimeout(() => speakAlert("Stay alert. You look drowsy."), 500);
-    } else {
-      playBeeps(520, 1, 0.4, 0.25, "sine");
-    }
-  } catch (e) {
-    console.error("[Audio] Play failed:", e);
-  }
+  const audio = getAlarmAudio();
+  audio.volume = 1.0;
+  audio.play().then(() => {
+    audio.pause();
+    audio.currentTime = 0;
+    console.log("[Audio] Alarm audio unlocked");
+  }).catch(() => {
+    console.log("[Audio] Will unlock on next user gesture");
+  });
 }
 
 export function testSound() {
-  initAudio();
+  const audio = getAlarmAudio();
+  audio.volume = 1.0;
+  audio.currentTime = 0;
+  audio.play().then(() => {
+    setTimeout(() => {
+      audio.pause();
+      audio.currentTime = 0;
+    }, 2000);
+  }).catch(e => console.error("[Audio] Test play failed:", e));
+
   setTimeout(() => {
-    playBeeps(700, 2, 0.3, 0.4, "square");
-    setTimeout(() => speakAlert("Alert sound is working."), 400);
-  }, 100);
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance("Alert sound is working.");
+      u.volume = 1.0;
+      u.rate = 1.0;
+      window.speechSynthesis.speak(u);
+    }
+  }, 500);
+}
+
+let isAlarmPlaying = false;
+
+function startAlarm() {
+  if (isAlarmPlaying) return;
+  isAlarmPlaying = true;
+
+  const audio = getAlarmAudio();
+  audio.volume = 1.0;
+  audio.currentTime = 0;
+  audio.loop = true;
+  audio.play().catch(e => {
+    console.error("[Audio] Alarm play failed:", e);
+    isAlarmPlaying = false;
+  });
+
+  if ("speechSynthesis" in window) {
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance("Wake up! Open your eyes now!");
+    u.volume = 1.0;
+    u.rate = 1.2;
+    u.pitch = 1.3;
+    window.speechSynthesis.speak(u);
+  }
+
+  console.log("[Audio] ALARM STARTED - eyes closed");
+}
+
+function stopAlarm() {
+  if (!isAlarmPlaying) return;
+  isAlarmPlaying = false;
+
+  if (alarmAudio) {
+    alarmAudio.pause();
+    alarmAudio.currentTime = 0;
+  }
+
+  if ("speechSynthesis" in window) {
+    window.speechSynthesis.cancel();
+  }
+
+  console.log("[Audio] Alarm stopped - eyes open");
+}
+
+export function playAlertSound(severity: "info" | "warning" | "critical") {
+  if (severity === "critical") {
+    startAlarm();
+    return;
+  }
+
+  if ("speechSynthesis" in window) {
+    window.speechSynthesis.cancel();
+    const msg = severity === "warning"
+      ? "Caution. You appear drowsy."
+      : "Stay alert.";
+    const u = new SpeechSynthesisUtterance(msg);
+    u.volume = 1.0;
+    u.rate = 1.0;
+    window.speechSynthesis.speak(u);
+  }
 }
 
 let eyeClosedStartTime: number | null = null;
-let alarmRepeating = false;
-let alarmInterval: ReturnType<typeof setInterval> | null = null;
 
 const EYE_CLOSED_THRESHOLD = 0.35;
 const EYE_CLOSED_DURATION_MS = 1500;
@@ -94,36 +171,18 @@ export function checkEyeClosedAlert(eyeOpenness: number): boolean {
       eyeClosedStartTime = Date.now();
     }
 
-    const closedDuration = Date.now() - eyeClosedStartTime;
-
-    if (closedDuration >= EYE_CLOSED_DURATION_MS) {
-      if (!alarmRepeating) {
-        alarmRepeating = true;
-        playAlertSound("critical");
-        alarmInterval = setInterval(() => {
-          playAlertSound("critical");
-        }, 4000);
-      }
+    if (Date.now() - eyeClosedStartTime >= EYE_CLOSED_DURATION_MS) {
+      startAlarm();
       return true;
     }
   } else {
     eyeClosedStartTime = null;
-    if (alarmRepeating) {
-      alarmRepeating = false;
-      if (alarmInterval) {
-        clearInterval(alarmInterval);
-        alarmInterval = null;
-      }
-    }
+    stopAlarm();
   }
   return false;
 }
 
 export function resetEyeClosedTracker() {
   eyeClosedStartTime = null;
-  alarmRepeating = false;
-  if (alarmInterval) {
-    clearInterval(alarmInterval);
-    alarmInterval = null;
-  }
+  stopAlarm();
 }
