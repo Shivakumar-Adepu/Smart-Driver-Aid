@@ -15,7 +15,7 @@ import SessionInfo from "@/components/SessionInfo";
 import SessionHistory from "@/components/SessionHistory";
 import AlertOverlay from "@/components/AlertOverlay";
 import ThemeToggle from "@/components/ThemeToggle";
-import { playAlertSound, checkEyeClosedAlert, resetEyeClosedTracker } from "@/lib/alertSound";
+import { playAlertSound, checkEyeClosedAlert, resetEyeClosedTracker, initAudio } from "@/lib/alertSound";
 import {
   generateSensorData,
   calculateFatigueRisk,
@@ -93,6 +93,7 @@ export default function Dashboard() {
   }, []);
 
   const startMonitoring = useCallback(() => {
+    initAudio();
     resetSimulation();
     resetEyeClosedTracker();
     setIsMonitoring(true);
@@ -140,10 +141,7 @@ export default function Dashboard() {
       setSensorData(data);
       setFatigueAnalysis(analysis);
 
-      const eyeClosedAlert = checkEyeClosedAlert(data.eyeOpenness);
-      if (eyeClosedAlert) {
-        playAlertSound("critical");
-      }
+      checkEyeClosedAlert(data.eyeOpenness);
 
       if (tickCountRef.current % 3 === 0) {
         setFatigueHistory((prev) => {
