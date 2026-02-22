@@ -1,6 +1,6 @@
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { MapPin, Navigation, Speedometer } from "lucide-react";
+import { MapPin, Navigation } from "lucide-react";
 import type { SensorData } from "@shared/schema";
 
 interface GPSTrackerProps {
