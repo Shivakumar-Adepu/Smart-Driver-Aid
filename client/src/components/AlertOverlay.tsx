@@ -1,15 +1,17 @@
 import { useEffect, useState } from "react";
 import { ShieldAlert, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { EmergencyCallButton, type EmergencyContactData } from "./EmergencyContact";
 
 interface AlertOverlayProps {
   visible: boolean;
   message: string;
   fatigueScore: number;
   onDismiss: () => void;
+  emergencyContact: EmergencyContactData | null;
 }
 
-export default function AlertOverlay({ visible, message, fatigueScore, onDismiss }: AlertOverlayProps) {
+export default function AlertOverlay({ visible, message, fatigueScore, onDismiss, emergencyContact }: AlertOverlayProps) {
   const [show, setShow] = useState(false);
 
   useEffect(() => {
@@ -55,6 +57,7 @@ export default function AlertOverlay({ visible, message, fatigueScore, onDismiss
         </div>
         <p className="text-sm text-white/90 mb-4">{message}</p>
         <div className="flex gap-2">
+          <EmergencyCallButton contact={emergencyContact} />
           <Button
             variant="secondary"
             size="sm"

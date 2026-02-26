@@ -16,6 +16,7 @@ AI-powered drowsiness detection and driver safety monitoring system with real-ti
 - Steering sensor with conditional display (shows "DISABLED" badge when sensor not connected, live data when connected)
 - Steering sensor toggle button in header toolbar
 - Sensor fusion algorithm with weighted fatigue risk index
+- Emergency contact button with setup modal (localStorage), shown as "Call [name]" on critical alerts
 - Audio alarm system using generated WAV file (HTML5 Audio) with voice synthesis alerts
 - Interactive drowsiness simulator slider
 - Real-time fatigue timeline chart

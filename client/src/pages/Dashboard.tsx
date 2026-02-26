@@ -3,7 +3,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Play, Square, Shield, Volume2, Navigation } from "lucide-react";
+import { Play, Square, Shield, Volume2, Navigation, Phone } from "lucide-react";
 import FatigueGauge from "@/components/FatigueGauge";
 import WebcamFeed from "@/components/WebcamFeed";
 import SensorPanel from "@/components/SensorPanel";
@@ -15,6 +15,7 @@ import SessionInfo from "@/components/SessionInfo";
 import SessionHistory from "@/components/SessionHistory";
 import AlertOverlay from "@/components/AlertOverlay";
 import ThemeToggle from "@/components/ThemeToggle";
+import { EmergencyContactBadge, EmergencyContactSetup, getEmergencyContact, type EmergencyContactData } from "@/components/EmergencyContact";
 import { playAlertSound, checkEyeClosedAlert, resetEyeClosedTracker, initAudio, testSound } from "@/lib/alertSound";
 import {
   generateSensorData,
@@ -45,6 +46,8 @@ export default function Dashboard() {
   const [maxFatigue, setMaxFatigue] = useState(0);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [steeringConnected, setSteeringConnected] = useState(false);
+  const [showEmergencySetup, setShowEmergencySetup] = useState(false);
+  const [emergencyContact, setEmergencyContact] = useState<EmergencyContactData | null>(getEmergencyContact());
   const [overlayAlert, setOverlayAlert] = useState<{ visible: boolean; message: string; score: number }>({
     visible: false, message: "", score: 0,
   });
@@ -239,6 +242,8 @@ export default function Dashboard() {
               </Badge>
             )}
 
+            <EmergencyContactBadge onClick={() => setShowEmergencySetup(true)} contact={emergencyContact} />
+
             <Button
               variant="outline"
               size="sm"
@@ -331,7 +336,15 @@ export default function Dashboard() {
         message={overlayAlert.message}
         fatigueScore={overlayAlert.score}
         onDismiss={() => setOverlayAlert((prev) => ({ ...prev, visible: false }))}
+        emergencyContact={emergencyContact}
       />
+
+      {showEmergencySetup && (
+        <EmergencyContactSetup
+          onClose={() => setShowEmergencySetup(false)}
+          onSave={(contact) => setEmergencyContact(contact)}
+        />
+      )}
     </div>
   );
 }
