@@ -39,6 +39,8 @@ export const sensorDataSchema = z.object({
   irReflectance: z.number().min(0).max(1),
   ambientLight: z.number().min(0).max(100),
   co2Level: z.number().min(300).max(5000),
+  steeringAngle: z.number().min(-180).max(180).optional(),
+  steeringSensorConnected: z.boolean().optional(),
 });
 
 export type SensorData = z.infer<typeof sensorDataSchema>;

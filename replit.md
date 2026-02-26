@@ -12,8 +12,11 @@ AI-powered drowsiness detection and driver safety monitoring system with real-ti
 
 ## Key Features
 - Real-time webcam-based eye detection using TensorFlow.js face landmarks
-- Multi-sensor simulation (IR, light, CO2, steering behavior, GPS)
+- Multi-sensor simulation (IR, light, CO2)
+- Steering sensor with conditional display (shows "DISABLED" badge when sensor not connected, live data when connected)
+- Steering sensor toggle button in header toolbar
 - Sensor fusion algorithm with weighted fatigue risk index
+- Audio alarm system using generated WAV file (HTML5 Audio) with voice synthesis alerts
 - Interactive drowsiness simulator slider
 - Real-time fatigue timeline chart
 - Alert system with critical overlay

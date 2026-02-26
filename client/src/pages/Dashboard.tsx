@@ -3,7 +3,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Play, Square, Shield, Volume2 } from "lucide-react";
+import { Play, Square, Shield, Volume2, Navigation } from "lucide-react";
 import FatigueGauge from "@/components/FatigueGauge";
 import WebcamFeed from "@/components/WebcamFeed";
 import SensorPanel from "@/components/SensorPanel";
@@ -21,6 +21,7 @@ import {
   calculateFatigueRisk,
   setDrowsinessLevel,
   resetSimulation,
+  setSteeringSensorConnected,
   type FatigueAnalysis,
 } from "@/lib/sensorSimulator";
 import type { SensorData, DrivingSession } from "@shared/schema";
@@ -32,7 +33,7 @@ export default function Dashboard() {
   const [isMonitoring, setIsMonitoring] = useState(false);
   const [sensorData, setSensorData] = useState<SensorData>({
     eyeOpenness: 1, blinkRate: 15, irReflectance: 0.85,
-    ambientLight: 70, co2Level: 450,
+    ambientLight: 70, co2Level: 450, steeringSensorConnected: false,
   });
   const [fatigueAnalysis, setFatigueAnalysis] = useState<FatigueAnalysis>({
     score: 0, level: "safe", label: "Alert & Safe", color: "#10b981", contributions: [],
@@ -43,6 +44,7 @@ export default function Dashboard() {
   const [startTime, setStartTime] = useState<Date | null>(null);
   const [maxFatigue, setMaxFatigue] = useState(0);
   const [sessionId, setSessionId] = useState<string | null>(null);
+  const [steeringConnected, setSteeringConnected] = useState(false);
   const [overlayAlert, setOverlayAlert] = useState<{ visible: boolean; message: string; score: number }>({
     visible: false, message: "", score: 0,
   });
@@ -236,6 +238,21 @@ export default function Dashboard() {
                 MONITORING
               </Badge>
             )}
+
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                const newState = !steeringConnected;
+                setSteeringConnected(newState);
+                setSteeringSensorConnected(newState);
+              }}
+              data-testid="button-toggle-steering"
+              className={steeringConnected ? "border-emerald-500 text-emerald-600 dark:text-emerald-400" : ""}
+            >
+              <Navigation className="w-4 h-4 mr-1" />
+              {steeringConnected ? "Steering: ON" : "Steering: OFF"}
+            </Button>
 
             <Button
               variant="outline"

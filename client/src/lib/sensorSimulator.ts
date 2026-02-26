@@ -28,6 +28,16 @@ export function resetSimulation() {
   drowsinessLevel = 0;
 }
 
+let steeringSensorConnected = false;
+
+export function setSteeringSensorConnected(connected: boolean) {
+  steeringSensorConnected = connected;
+}
+
+export function getSteeringSensorConnected(): boolean {
+  return steeringSensorConnected;
+}
+
 export function generateSensorData(eyeOpennessFromCamera?: number): SensorData {
   simulationTime += 0.05;
 
@@ -59,12 +69,23 @@ export function generateSensorData(eyeOpennessFromCamera?: number): SensorData {
     300, 5000
   );
 
+  let steeringAngle: number | undefined;
+  if (steeringSensorConnected) {
+    const normalSteering = Math.sin(simulationTime * 0.3) * 15 + noise(simulationTime * 0.7) * 5;
+    const erraticFactor = combinedDrowsiness * 40;
+    const drift = Math.sin(simulationTime * 0.05) * erraticFactor;
+    const jitter = noise(simulationTime * 2) * erraticFactor * 0.5;
+    steeringAngle = clamp(Math.round(normalSteering + drift + jitter), -180, 180);
+  }
+
   return {
     eyeOpenness,
     blinkRate: Math.round(blinkRate),
     irReflectance: Math.round(irReflectance * 100) / 100,
     ambientLight: Math.round(ambientLight),
     co2Level: Math.round(co2Level),
+    steeringAngle,
+    steeringSensorConnected,
   };
 }
 

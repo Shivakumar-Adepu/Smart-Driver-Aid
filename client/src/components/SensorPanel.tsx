@@ -1,6 +1,6 @@
 import { Card } from "@/components/ui/card";
 import type { SensorData } from "@shared/schema";
-import { Eye, Sun, Wind, Radio, Activity } from "lucide-react";
+import { Eye, Sun, Wind, Radio, Activity, Navigation } from "lucide-react";
 
 interface SensorPanelProps {
   data: SensorData;
@@ -12,7 +12,7 @@ interface SensorCardProps {
   label: string;
   value: string;
   unit: string;
-  status: "normal" | "warning" | "danger";
+  status: "normal" | "warning" | "danger" | "disabled";
   barValue: number;
   testId: string;
 }
@@ -22,12 +22,14 @@ function SensorCard({ icon: Icon, label, value, unit, status, barValue, testId }
     normal: { bar: "#10b981", bg: "bg-emerald-500/10 dark:bg-emerald-500/15", text: "text-emerald-600 dark:text-emerald-400" },
     warning: { bar: "#f59e0b", bg: "bg-amber-500/10 dark:bg-amber-500/15", text: "text-amber-600 dark:text-amber-400" },
     danger: { bar: "#ef4444", bg: "bg-red-500/10 dark:bg-red-500/15", text: "text-red-600 dark:text-red-400" },
+    disabled: { bar: "#6b7280", bg: "bg-gray-500/10 dark:bg-gray-500/15", text: "text-gray-400 dark:text-gray-500" },
   };
 
   const colors = statusColors[status];
+  const isDisabled = status === "disabled";
 
   return (
-    <Card className="p-3 bg-card border-card-border" data-testid={testId}>
+    <Card className={`p-3 bg-card border-card-border ${isDisabled ? "opacity-60" : ""}`} data-testid={testId}>
       <div className="flex items-start justify-between gap-1 mb-2">
         <div className="flex items-center gap-2">
           <div className={`p-1.5 rounded-md ${colors.bg}`}>
@@ -35,9 +37,14 @@ function SensorCard({ icon: Icon, label, value, unit, status, barValue, testId }
           </div>
           <span className="text-xs text-muted-foreground font-medium">{label}</span>
         </div>
+        {isDisabled && (
+          <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-gray-200 dark:bg-gray-700 text-gray-500 dark:text-gray-400" data-testid={`${testId}-disabled-badge`}>
+            DISABLED
+          </span>
+        )}
       </div>
       <div className="flex items-baseline gap-1 mb-2">
-        <span className="text-xl font-bold font-mono tabular-nums" data-testid={`${testId}-value`}>
+        <span className={`text-xl font-bold font-mono tabular-nums ${isDisabled ? "text-gray-400 dark:text-gray-500" : ""}`} data-testid={`${testId}-value`}>
           {value}
         </span>
         <span className="text-xs text-muted-foreground">{unit}</span>
@@ -83,10 +90,17 @@ export default function SensorPanel({ data, isMonitoring }: SensorPanelProps) {
     return "danger";
   }
 
+  function getSteeringStatus(angle: number): "normal" | "warning" | "danger" {
+    const absAngle = Math.abs(angle);
+    if (absAngle < 30) return "normal";
+    if (absAngle < 60) return "warning";
+    return "danger";
+  }
+
   if (!isMonitoring) {
     return (
       <div className="grid grid-cols-2 gap-3">
-        {Array.from({ length: 4 }).map((_, i) => (
+        {Array.from({ length: 6 }).map((_, i) => (
           <Card key={i} className="p-3 bg-card border-card-border">
             <div className="flex items-center gap-2 mb-2">
               <div className="w-7 h-7 rounded-md bg-muted animate-pulse" />
@@ -99,6 +113,8 @@ export default function SensorPanel({ data, isMonitoring }: SensorPanelProps) {
       </div>
     );
   }
+
+  const steeringConnected = data.steeringSensorConnected ?? false;
 
   return (
     <div className="grid grid-cols-2 gap-3" data-testid="sensor-panel">
@@ -140,12 +156,21 @@ export default function SensorPanel({ data, isMonitoring }: SensorPanelProps) {
       />
       <SensorCard
         icon={Wind}
-        label="CO\u2082 Level"
+        label="CO₂ Level"
         value={data.co2Level.toString()}
         unit="ppm"
         status={getCO2Status(data.co2Level)}
         barValue={(data.co2Level / 3000) * 100}
         testId="sensor-co2"
+      />
+      <SensorCard
+        icon={Navigation}
+        label="Steering"
+        value={steeringConnected ? `${data.steeringAngle ?? 0}°` : "---"}
+        unit={steeringConnected ? "deg" : ""}
+        status={steeringConnected ? getSteeringStatus(data.steeringAngle ?? 0) : "disabled"}
+        barValue={steeringConnected ? (Math.abs(data.steeringAngle ?? 0) / 180) * 100 : 0}
+        testId="sensor-steering"
       />
     </div>
   );
