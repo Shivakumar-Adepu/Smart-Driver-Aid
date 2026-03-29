@@ -17,6 +17,7 @@ import AlertOverlay from "@/components/AlertOverlay";
 import ThemeToggle from "@/components/ThemeToggle";
 import { EmergencyContactBadge, EmergencyContactSetup, getEmergencyContact, type EmergencyContactData } from "@/components/EmergencyContact";
 import { playAlertSound, checkEyeClosedAlert, resetEyeClosedTracker, initAudio, testSound } from "@/lib/alertSound";
+import { loadYouTubeAPI, playAlertSong, stopAlertSong } from "@/lib/youtubePlayer";
 import {
   generateSensorData,
   calculateFatigueRisk,
@@ -56,6 +57,11 @@ export default function Dashboard() {
   const lastAlertTimeRef = useRef(0);
   const cameraEyeOpennessRef = useRef<number>(-1);
   const tickCountRef = useRef(0);
+  const alertSongPlayedRef = useRef(false);
+
+  useEffect(() => {
+    loadYouTubeAPI();
+  }, []);
 
   const sessionsQuery = useQuery<DrivingSession[]>({
     queryKey: ["/api/sessions"],
@@ -108,11 +114,13 @@ export default function Dashboard() {
     setMaxFatigue(0);
     cameraEyeOpennessRef.current = -1;
     tickCountRef.current = 0;
+    alertSongPlayedRef.current = false;
     startSessionMutation.mutate();
   }, [startSessionMutation]);
 
   const stopMonitoring = useCallback(() => {
     setIsMonitoring(false);
+    stopAlertSong();
     if (intervalRef.current) {
       clearInterval(intervalRef.current);
       intervalRef.current = null;
@@ -202,7 +210,14 @@ export default function Dashboard() {
             timestamp: new Date(),
             fatigueScore: analysis.score,
           };
-          setAlerts((prev) => [...prev, newAlert]);
+          setAlerts((prev) => {
+            const updated = [...prev, newAlert];
+            if (updated.length >= 3 && !alertSongPlayedRef.current) {
+              alertSongPlayedRef.current = true;
+              playAlertSong();
+            }
+            return updated;
+          });
 
           createAlertMutation.mutate({
             ...alertData,
